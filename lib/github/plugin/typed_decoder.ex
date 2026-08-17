@@ -76,7 +76,15 @@ defmodule GitHub.Plugin.TypedDecoder do
   defp do_decode(value, [type]), do: Enum.map(value, &do_decode(&1, type))
 
   defp do_decode(%{} = value, {module, type}) do
-    base = if function_exported?(module, :__struct__, 0), do: struct(module), else: %{}
+    # `function_exported?/3` returns false for a module that has not been loaded yet, so under
+    # interactive code loading the first response decoded for any given schema would fall back to
+    # a bare map. (The `module.__fields__/1` call below is what loads the module, meaning every
+    # subsequent decode returns the struct — an intermittent failure for callers matching on it.)
+    base =
+      if Code.ensure_loaded?(module) and function_exported?(module, :__struct__, 0),
+        do: struct(module),
+        else: %{}
+
     fields = module.__fields__(type)
 
     for {field_name, field_type} <- fields, reduce: base do
